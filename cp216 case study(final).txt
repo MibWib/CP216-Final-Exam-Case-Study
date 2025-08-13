@@ -1,0 +1,107 @@
+.equ SEVEN_SEGMENT_BASE, 0xff200020
+.equ SWITCHBASE, 0xff200040
+.equ PUSHBASE, 0xff200050
+.equ LEDBASE, 0xff200000
+
+.equ ZERO, 0b00111111
+.equ ONE, 0b00000110
+.equ TWO, 0b01011011
+.equ THREE, 0b01001111
+.equ NONE, 0b00000000
+
+.org 0x1000
+.text
+.global _start
+_start:
+bl init_GPIO
+ldr r4,=hSEQUENCE
+ldr r5,=_hSEQUENCE
+ldr r7,=INPUTS
+ldr r8,=_INPUTS
+bl displayDigit
+//use switches 0-3 to input the sequence of numbers
+//use push button #0 to move to the next number in the dequence
+displayDigit:
+cmp r4,r5
+beq waitSwitch//wait for first switch input/answer
+ldr r6,[r4],#4//load element from hex sequence to r6 and go to next element
+str r6,[r0]//display r6 hex sequence
+bl waitPress//this loops until all 4 digits are shown
+
+waitPress://wait for user to press a PUSH button to go to next number
+//r2 is push
+mov r6,#2
+loop:
+ldr r6,[r2]
+cmp r6,#1//i want button 0 to be the 'next' button
+beq displayDigit
+bne loop//loops until button 0 is pressed
+
+checkSequence:
+ldr r8,=SEQUENCE//its fine to overwrite r8 and r5 since the program ends soon
+ldr r9,=_SEQUENCE
+ldr r5,=INPUTS
+loop1:
+cmp r8,r9//if at end of displayed numbers
+beq rightSequence
+ldr r11, [r8],#4//load elements in both lists
+ldr r10, [r5],#4
+cmp r10,r11
+bne wrongSequence//if not equal end test in failure
+b loop1
+
+wrongSequence:
+ldrb r6, [r11,#0b00100000]//led 6
+str r11, [r3]
+add sp,sp,#16
+b _stop
+
+rightSequence:
+ldrb r6, [r11,#0b00010000]//led 5
+str r11, [r3]
+add sp,sp,#16
+b _stop
+
+waitSwitch:
+ldr r6,=NONE
+str r6,[r0]
+//wait for next switch input here
+mov r6,#0
+loop2:
+ldr r6,[r1]//r1 is switches
+cmp r6,#1
+bgt readInput
+bne loop2//loop until a swithc is turned on
+
+readInput:
+ldr r6,[r1]//get switch
+ldr r10,[r7]//add switch value to input list
+add r10,r10,r6//add switch value to input list
+str r10,[r7],#4
+cmp r7,r8
+beq checkSequence
+bl waitSwitch
+
+
+init_GPIO:
+ldr r0,=SEVEN_SEGMENT_BASE
+ldr r1, =SWITCHBASE
+ldr r2, =PUSHBASE
+ldr r3, =LEDBASE
+stmfd sp!, {r0-r3}
+bx lr
+
+_stop:
+b _stop
+.data
+.align
+SEQUENCE:
+.word 8,2,1,2 //compare inputs to these numbers
+_SEQUENCE:
+hSEQUENCE:
+.word 0b01001111,0b00000110,0b00111111,0b00000110 //the numbers that will be displayed 3,1,0,1
+_hSEQUENCE:
+INPUTS:
+.word 0,0,0,0
+_INPUTS:
+.end
